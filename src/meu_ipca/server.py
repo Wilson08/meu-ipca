@@ -7,6 +7,7 @@ so the browser shows the result page below.
 from __future__ import annotations
 
 import html
+from datetime import datetime
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -104,9 +105,16 @@ def make_handler(db_path: Path, raw_dir: Path, port: int) -> type[BaseHTTPReques
             if self.path != "/ingest":
                 self._send(HTTPStatus.NOT_FOUND, _error_page("page not found"))
                 return
-            # Only accept pages sent from SEFAZ sites, so other websites can't post junk here.
-            if self.headers.get("Origin") not in ALLOWED_ORIGINS:
-                self._send(HTTPStatus.FORBIDDEN, _error_page("this site is not a supported SEFAZ page"))
+            # Reject pages sent from other websites. SEFAZ pages may hide their origin
+            # (browsers then send "null"); the parser still rejects anything that isn't a receipt.
+            origin = self.headers.get("Origin")
+            if origin not in ALLOWED_ORIGINS | {"null"}:
+                self.log_message("rejected origin: %s", origin)
+                if origin and origin.startswith(("http://localhost", "http://127.0.0.1")):
+                    message = "open a receipt page from its QR code and click the button there"
+                else:
+                    message = f"pages from {origin or 'unknown site'} are not supported"
+                self._send(HTTPStatus.FORBIDDEN, _error_page(message))
                 return
             length = int(self.headers.get("Content-Length") or 0)
             if not 0 < length <= MAX_BODY:
@@ -117,6 +125,12 @@ def make_handler(db_path: Path, raw_dir: Path, port: int) -> type[BaseHTTPReques
             try:
                 invoice = load_invoice(page)
             except InvoiceParseError as exc:
+                # Keep pages we can't read so the parser can be fixed against them.
+                failed_dir = raw_dir / "failed"
+                failed_dir.mkdir(parents=True, exist_ok=True)
+                failed = failed_dir / f"{datetime.now():%Y%m%d-%H%M%S}.html"
+                failed.write_bytes(page)
+                self.log_message("parse failed (%s), page kept at %s", exc, failed)
                 self._send(HTTPStatus.UNPROCESSABLE_ENTITY, _error_page(str(exc)))
                 return
 

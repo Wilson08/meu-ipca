@@ -43,6 +43,13 @@ def is_sp_page(html: bytes | str) -> bool:
 
 
 def parse_sp_html(html: bytes | str) -> Invoice:
+    if isinstance(html, bytes):
+        # The page sent by the browser button has no <meta charset>; without it lxml
+        # assumes Latin-1 and "Emissão" becomes "EmissÃ£o". SEFAZ-SP serves UTF-8.
+        try:
+            html = html.decode("utf-8")
+        except UnicodeDecodeError:
+            html = html.decode("latin-1")
     root = lxml.html.fromstring(html)
 
     if root.get_element_by_id("hdfNotaCancelada", None) is not None:

@@ -55,6 +55,14 @@ def test_ingest_rejects_other_origins(server):
     url, _ = server
     assert post(url, SAMPLE.read_text(), origin="https://evil.example")[0] == 403
     assert post(url, SAMPLE.read_text(), origin=None)[0] == 403
+    status, body = post(url, SAMPLE.read_text(), origin="http://localhost:8765")
+    assert status == 403 and "QR code" in body
+
+
+def test_ingest_accepts_hidden_origin(server):
+    # SEFAZ pages with a no-referrer policy make the browser send "Origin: null".
+    url, _ = server
+    assert post(url, SAMPLE.read_text(), origin="null")[0] == 200
 
 
 def test_ingest_reports_unparseable_page(server):

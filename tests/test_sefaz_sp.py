@@ -43,6 +43,16 @@ def test_loader_detects_format():
         load_invoice(b"<html><body>hello</body></html>")
 
 
+def test_page_without_charset_meta():
+    # The browser button sends the live page, which has no <meta charset>.
+    html = SAMPLE.read_bytes().replace(
+        b'<meta http-equiv="Content-Type" content="text/html; charset=UTF-8">', b""
+    )
+    inv = parse_sp_html(html)
+    assert inv.issued_at.day == 14
+    assert inv.number == "123"
+
+
 def test_cancelled_invoice_is_rejected():
     html = SAMPLE.read_text().replace("<body>", '<body><input id="hdfNotaCancelada">')
     with pytest.raises(InvoiceParseError, match="cancelled"):
