@@ -28,8 +28,17 @@ Product normalization, the index calculation and the visualization are next.
 pip install -e ".[dev]"
 meu-ipca import path/to/receipts/  # XML or saved SEFAZ-SP pages, files or folders, safe to re-run
 meu-ipca list
+meu-ipca serve                     # local server for the "Send to meu-ipca" browser button
 pytest
 ```
+
+### Browser button
+
+1. Run `meu-ipca serve` and open http://localhost:8765.
+2. Drag the **Send to meu-ipca** button to your bookmarks bar.
+3. Open a receipt from its QR code and click the button. The receipt is parsed and saved, and a new tab shows what was imported.
+
+The server only listens on your own machine and only accepts pages sent from SEFAZ-SP. Received pages are kept in `data/raw/` so they can be re-parsed later.
 
 The database lives in `data/meu-ipca.db` (git-ignored).
 

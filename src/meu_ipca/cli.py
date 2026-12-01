@@ -70,6 +70,13 @@ def cmd_list(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_serve(args: argparse.Namespace) -> int:
+    from .server import serve
+
+    serve(args.db, args.raw_dir, args.port)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="meu-ipca", description=__doc__)
     parser.add_argument("--db", type=Path, default=DEFAULT_DB, help="SQLite database path")
@@ -81,6 +88,12 @@ def main(argv: list[str] | None = None) -> int:
 
     p_list = sub.add_parser("list", help="list imported items")
     p_list.set_defaults(func=cmd_list)
+
+    p_serve = sub.add_parser("serve", help="run the local server for the browser button")
+    p_serve.add_argument("--port", type=int, default=8765)
+    p_serve.add_argument("--raw-dir", type=Path, default=Path("data/raw"),
+                         help="where received pages are kept")
+    p_serve.set_defaults(func=cmd_serve)
 
     args = parser.parse_args(argv)
     return args.func(args)
