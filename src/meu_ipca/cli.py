@@ -5,15 +5,27 @@ import sys
 from pathlib import Path
 
 from . import db
-from .parser import InvoiceParseError, parse_invoice
+from .loader import SUPPORTED_SUFFIXES, load_invoice
+from .parser import InvoiceParseError
 
 DEFAULT_DB = Path("data/meu-ipca.db")
 
 
-def _xml_files(paths: list[Path]) -> list[Path]:
+def _invoice_files(paths: list[Path]) -> list[Path]:
     files: list[Path] = []
     for p in paths:
-        files.extend(sorted(p.rglob("*.xml")) if p.is_dir() else [p])
+        if p.is_dir():
+            files.extend(
+                sorted(
+                    f
+                    for f in p.rglob("*")
+                    if f.suffix.lower() in SUPPORTED_SUFFIXES
+                    # skip the "<page>_files/" asset folder a browser creates on "Save as"
+                    and not any(part.endswith("_files") for part in f.relative_to(p).parts[:-1])
+                )
+            )
+        else:
+            files.append(p)
     return files
 
 
@@ -21,9 +33,9 @@ def cmd_import(args: argparse.Namespace) -> int:
     args.db.parent.mkdir(parents=True, exist_ok=True)
     conn = db.connect(args.db)
     added = skipped = failed = 0
-    for path in _xml_files(args.paths):
+    for path in _invoice_files(args.paths):
         try:
-            invoice = parse_invoice(path)
+            invoice = load_invoice(path)
         except (InvoiceParseError, OSError) as exc:
             print(f"error  {path}: {exc}", file=sys.stderr)
             failed += 1
@@ -63,7 +75,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--db", type=Path, default=DEFAULT_DB, help="SQLite database path")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_import = sub.add_parser("import", help="import NF-e XML files or folders")
+    p_import = sub.add_parser("import", help="import NF-e XML / SEFAZ-SP HTML files or folders")
     p_import.add_argument("paths", nargs="+", type=Path)
     p_import.set_defaults(func=cmd_import)
 

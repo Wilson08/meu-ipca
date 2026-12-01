@@ -14,13 +14,19 @@ Official indices like the IPCA measure an average basket for an average family. 
 
 ## Status
 
-Early stage: the NF-e XML parser, SQLite storage and a small CLI work. Product normalization, the index calculation and the visualization are next.
+Early stage. Working today:
+
+- NF-e / NFC-e XML import
+- SEFAZ-SP NFC-e query pages (the page the receipt QR code opens), saved as HTML
+- SQLite storage and a small CLI
+
+Product normalization, the index calculation and the visualization are next.
 
 ## Usage
 
 ```
 pip install -e ".[dev]"
-meu-ipca import path/to/xmls/      # files or folders, safe to re-run
+meu-ipca import path/to/receipts/  # XML or saved SEFAZ-SP pages, files or folders, safe to re-run
 meu-ipca list
 pytest
 ```
