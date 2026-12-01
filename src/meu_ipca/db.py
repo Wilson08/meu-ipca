@@ -45,6 +45,36 @@ def connect(path: str | Path) -> sqlite3.Connection:
     return conn
 
 
+def export_data(conn: sqlite3.Connection) -> dict:
+    """Everything the dashboard needs, as JSON-friendly dicts (money as floats)."""
+    stores = [dict(r) for r in conn.execute("SELECT * FROM stores ORDER BY name")]
+    receipts = [
+        {**dict(r), "total": float(r["total"])}
+        for r in conn.execute(
+            """
+            SELECT i.access_key, i.number, i.issued_at, i.store_cnpj, i.total,
+                   COUNT(it.number) AS item_count
+            FROM invoices i LEFT JOIN items it ON it.access_key = i.access_key
+            GROUP BY i.access_key ORDER BY i.issued_at
+            """
+        )
+    ]
+    items = [
+        {
+            **dict(r),
+            **{k: float(r[k]) for k in ("quantity", "unit_price", "discount", "total")},
+        }
+        for r in conn.execute(
+            """
+            SELECT access_key, number, code, description, ean, unit,
+                   quantity, unit_price, discount, total
+            FROM items ORDER BY access_key, number
+            """
+        )
+    ]
+    return {"stores": stores, "receipts": receipts, "items": items}
+
+
 def save_invoice(conn: sqlite3.Connection, invoice: Invoice) -> bool:
     """Store an invoice. Returns False if it was already imported."""
     exists = conn.execute(

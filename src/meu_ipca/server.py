@@ -7,11 +7,13 @@ so the browser shows the result page below.
 from __future__ import annotations
 
 import html
+import json
+import mimetypes
 from datetime import datetime
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, urlsplit
 
 from . import db
 from .loader import load_invoice
@@ -19,6 +21,8 @@ from .parser import InvoiceParseError
 
 MAX_BODY = 5 * 1024 * 1024
 ALLOWED_ORIGINS = {"https://www.nfce.fazenda.sp.gov.br"}
+# The built dashboard (web/dist), relative to the repo root.
+DEFAULT_STATIC_DIR = Path(__file__).resolve().parents[2] / "web" / "dist"
 
 
 def bookmarklet(port: int) -> str:
@@ -77,6 +81,7 @@ def _result_page(invoice, added: bool) -> str:
 <p>{html.escape(store.city or "")}/{html.escape(store.state or "")} &middot;
    {invoice.issued_at:%d/%m/%Y %H:%M} &middot; total paid R$ {invoice.total}</p>
 {status}
+<p><a href="/">Open the dashboard</a></p>
 <table><tr><th>Product</th><th>Qty</th><th>Unit</th><th>Total</th></tr>{rows}</table>
 """)
 
@@ -85,21 +90,56 @@ def _error_page(message: str) -> str:
     return PAGE.format(body=f'<h1>meu-ipca</h1><p class="err">Could not import: {html.escape(message)}</p>')
 
 
-def make_handler(db_path: Path, raw_dir: Path, port: int) -> type[BaseHTTPRequestHandler]:
+def _no_dashboard_page() -> str:
+    return PAGE.format(body="""
+<h1>meu-ipca</h1>
+<p>The dashboard hasn't been built yet. Run:</p>
+<pre>cd web &amp;&amp; npm install &amp;&amp; npm run build</pre>
+<p><a href="/install">Install the browser button</a></p>
+""")
+
+
+def make_handler(
+    db_path: Path, raw_dir: Path, port: int, static_dir: Path = DEFAULT_STATIC_DIR
+) -> type[BaseHTTPRequestHandler]:
+    static_root = static_dir.resolve()
+
     class Handler(BaseHTTPRequestHandler):
-        def _send(self, status: HTTPStatus, body: str) -> None:
-            data = body.encode("utf-8")
+        def _send(self, status: HTTPStatus, body: str | bytes,
+                  content_type: str = "text/html; charset=utf-8") -> None:
+            data = body.encode("utf-8") if isinstance(body, str) else body
             self.send_response(status)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
             self.wfile.write(data)
 
         def do_GET(self) -> None:
-            if self.path == "/":
+            path = urlsplit(self.path).path
+            if path == "/install":
                 self._send(HTTPStatus.OK, _install_page(port))
+            elif path == "/api/data":
+                conn = db.connect(db_path)
+                try:
+                    payload = json.dumps(db.export_data(conn), ensure_ascii=False)
+                finally:
+                    conn.close()
+                self._send(HTTPStatus.OK, payload, "application/json; charset=utf-8")
             else:
-                self._send(HTTPStatus.NOT_FOUND, _error_page("page not found"))
+                self._serve_static(path)
+
+        def _serve_static(self, path: str) -> None:
+            index = static_root / "index.html"
+            if not index.exists():
+                self._send(HTTPStatus.OK, _no_dashboard_page())
+                return
+            target = (static_root / path.lstrip("/")).resolve()
+            if not target.is_relative_to(static_root) or not target.is_file():
+                target = index  # single-page app: unknown paths get the dashboard
+            content_type = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
+            if content_type.startswith("text/") or content_type.endswith("javascript"):
+                content_type += "; charset=utf-8"
+            self._send(HTTPStatus.OK, target.read_bytes(), content_type)
 
         def do_POST(self) -> None:
             if self.path != "/ingest":

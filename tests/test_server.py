@@ -1,3 +1,4 @@
+import json
 import threading
 import urllib.error
 import urllib.request
@@ -16,7 +17,12 @@ SEFAZ = "https://www.nfce.fazenda.sp.gov.br"
 
 @pytest.fixture
 def server(tmp_path):
-    srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(tmp_path / "t.db", tmp_path / "raw", 0))
+    static = tmp_path / "dist"
+    (static / "assets").mkdir(parents=True)
+    (static / "index.html").write_text("<!doctype html><title>dashboard</title>")
+    (static / "assets" / "app.js").write_text("console.log(1)")
+    handler = make_handler(tmp_path / "t.db", tmp_path / "raw", 0, static_dir=static)
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), handler)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{srv.server_address[1]}", tmp_path
     srv.shutdown()
@@ -36,8 +42,28 @@ def post(url, html, origin=SEFAZ):
 
 def test_install_page_has_bookmarklet(server):
     url, _ = server
-    body = urllib.request.urlopen(url + "/").read().decode()
+    body = urllib.request.urlopen(url + "/install").read().decode()
     assert "Send to meu-ipca" in body and "javascript:" in body
+
+
+def test_serves_dashboard_and_assets(server):
+    url, _ = server
+    assert "dashboard" in urllib.request.urlopen(url + "/").read().decode()
+    with urllib.request.urlopen(url + "/assets/app.js") as resp:
+        assert "javascript" in resp.headers["Content-Type"]
+    # unknown paths and path traversal fall back to the dashboard, never outside dist/
+    assert "dashboard" in urllib.request.urlopen(url + "/../t.db").read().decode()
+    assert "dashboard" in urllib.request.urlopen(url + "/receipts").read().decode()
+
+
+def test_api_data(server):
+    url, _ = server
+    post(url, SAMPLE.read_text())
+    data = json.load(urllib.request.urlopen(url + "/api/data"))
+    assert [s["city"] for s in data["stores"]] == ["Campinas"]
+    (receipt,) = data["receipts"]
+    assert receipt["total"] == 2210.0 and receipt["item_count"] == 3
+    assert data["items"][1]["quantity"] == 1.065
 
 
 def test_ingest_saves_invoice_and_raw_page(server):

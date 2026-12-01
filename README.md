@@ -20,21 +20,30 @@ Early stage. Working today:
 - SEFAZ-SP NFC-e query pages (the page the receipt QR code opens), saved as HTML
 - SQLite storage and a small CLI
 
-Product normalization, the index calculation and the visualization are next.
+- A local dashboard with your personal inflation index
+
+Next: matching the same product across stores when there is no barcode.
 
 ## Usage
 
 ```
 pip install -e ".[dev]"
+(cd web && npm install && npm run build)   # the dashboard
 meu-ipca import path/to/receipts/  # XML or saved SEFAZ-SP pages, files or folders, safe to re-run
 meu-ipca list
 meu-ipca serve                     # local server for the "Send to meu-ipca" browser button
 pytest
 ```
 
+### Dashboard
+
+Run `meu-ipca serve` and open http://localhost:8765. It shows your personal inflation (a chained index over the products you bought in consecutive months), spending over time and by store, price history per product, and all receipts. It's in Portuguese, follows your system's light/dark mode and works on phones.
+
+For frontend development, run `npm run dev` in `web/` next to `meu-ipca serve`; Vite proxies `/api` to the Python server. `npm test` runs the analysis tests.
+
 ### Browser button
 
-1. Run `meu-ipca serve` and open http://localhost:8765.
+1. Run `meu-ipca serve` and open http://localhost:8765/install.
 2. Drag the **Send to meu-ipca** button to your bookmarks bar.
 3. Open a receipt from its QR code and click the button. The receipt is parsed and saved, and a new tab shows what was imported.
 
@@ -45,7 +54,8 @@ The database lives in `data/meu-ipca.db` (git-ignored).
 ## Structure
 
 ```
-src/meu_ipca/   parser, models, SQLite storage, CLI
+src/meu_ipca/   parsers, SQLite storage, local server, CLI
+web/            dashboard (React + TypeScript, Vite)
 tests/          pytest suite
 data/samples/   synthetic invoices for development
 docs/           design notes and data model
