@@ -34,8 +34,21 @@ export interface Item {
   total: number;
 }
 
+export interface OfficialMonth {
+  month: string; // YYYY-MM
+  pct: number; // monthly change in %, e.g. 0.33
+}
+
+export interface OfficialIpca {
+  source: string;
+  months: OfficialMonth[];
+  updated_at: string | null;
+  error: string | null;
+}
+
 export interface Data {
   stores: Store[];
   receipts: Receipt[];
   items: Item[];
+  official_ipca?: OfficialIpca | null;
 }

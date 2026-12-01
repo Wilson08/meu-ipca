@@ -1,7 +1,13 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   applyFilters,
+  compareWithOfficial,
+  monthStart,
+  officialIndex,
   personalIndex,
+  type Comparison,
+  type OfficialPoint,
+  type PersonalIndex,
   productSummaries,
   purchases,
   spendingByStore,
@@ -15,7 +21,7 @@ import { BarList } from "./charts/BarList";
 import { ColumnChart, type Column } from "./charts/ColumnChart";
 import { LineChart, type Series } from "./charts/LineChart";
 import { dateTime, dayFull, dayShort, int, money, moneyRound, month, pct, plural, qty } from "./format";
-import type { Data, Store } from "./types";
+import type { Data, OfficialIpca, Store } from "./types";
 
 type Load = { state: "loading" } | { state: "error"; message: string } | { state: "ready"; data: Data };
 
@@ -90,6 +96,12 @@ function Dashboard({ data, filters, onFilters }: { data: Data; filters: Filters;
   const view = useMemo(() => applyFilters(data, filters, today()), [data, filters]);
   const ps = useMemo(() => purchases(view), [view]);
   const index = useMemo(() => personalIndex(ps), [ps]);
+  const official = useMemo(() => {
+    const pts = index.points;
+    if (!pts.length || !data.official_ipca) return [];
+    return officialIndex(pts[0].month, pts[pts.length - 1].month, data.official_ipca.months);
+  }, [index, data.official_ipca]);
+  const comparison = useMemo(() => compareWithOfficial(index, official), [index, official]);
   const products = useMemo(() => productSummaries(ps), [ps]);
 
   // Colors follow the store, by its position in the full list, so filtering never repaints.
@@ -138,7 +150,7 @@ function Dashboard({ data, filters, onFilters }: { data: Data; filters: Filters;
         </section>
       ) : (
         <>
-          <Hero index={index} />
+          <Hero index={index} comparison={comparison} />
           <Kpis data={view} />
           <div className="grid">
             <SpendingCard data={view} />
@@ -157,7 +169,7 @@ function Dashboard({ data, filters, onFilters }: { data: Data; filters: Filters;
               />
             </section>
           </div>
-          {index.points.length >= 2 && <IndexCard index={index} />}
+          {index.points.length >= 2 && <IndexCard index={index} official={official} source={data.official_ipca} />}
           <ProductsCard products={products} nameOf={nameOf} colorOf={colorOf} />
           <ReceiptsCard data={view} nameOf={nameOf} />
         </>
@@ -166,7 +178,7 @@ function Dashboard({ data, filters, onFilters }: { data: Data; filters: Filters;
   );
 }
 
-function Hero({ index }: { index: ReturnType<typeof personalIndex> }) {
+function Hero({ index, comparison }: { index: PersonalIndex; comparison: Comparison | null }) {
   const last = index.points[index.points.length - 1];
   return (
     <section className="card hero">
@@ -179,6 +191,20 @@ function Hero({ index }: { index: ReturnType<typeof personalIndex> }) {
             {index.lastChange !== null &&
               ` · ${pct(index.lastChange)} em ${month(last.start)}, comparando ${plural(last.compared, "produto", "produtos")}`}
           </p>
+          {comparison && (
+            <p className="hero-compare">
+              {comparison.isLatest ? (
+                <>
+                  IPCA oficial no mesmo período: <strong>{pct(comparison.official)}</strong>
+                </>
+              ) : (
+                <>
+                  Até {month(monthStart(comparison.end))}, último IPCA divulgado: você{" "}
+                  <strong>{pct(comparison.personal)}</strong>, IPCA oficial <strong>{pct(comparison.official)}</strong>
+                </>
+              )}
+            </p>
+          )}
         </>
       ) : (
         <>
@@ -242,25 +268,59 @@ function SpendingCard({ data }: { data: Data }) {
   );
 }
 
-function IndexCard({ index }: { index: ReturnType<typeof personalIndex> }) {
+function IndexCard({
+  index, official, source,
+}: { index: PersonalIndex; official: OfficialPoint[]; source: OfficialIpca | null | undefined }) {
   const fmt = (v: number) => v.toFixed(1).replace(".", ",");
+  const hasOfficial = official.length >= 2;
+  const series: Series[] = [
+    { id: "you", label: "Você", color: "var(--series-1)", points: index.points.map((p) => ({ t: p.start, v: p.value })) },
+  ];
+  if (hasOfficial) {
+    series.push({
+      id: "ipca", label: "IPCA oficial", color: "var(--series-2)", points: official.map((p) => ({ t: p.start, v: p.value })),
+    });
+  }
+  // One row per month in either series.
+  const offByMonth = new Map(official.map((p) => [p.month, p.value]));
+  const youByMonth = new Map(index.points.map((p) => [p.month, p]));
+  const allMonths = [...new Set([...youByMonth.keys(), ...(hasOfficial ? offByMonth.keys() : [])])].sort();
+
   return (
     <section className="card">
-      <h2>Seu índice mês a mês</h2>
-      <p className="muted card-sub">100 = {month(index.points[0].start)}. Acima de 100, seus produtos ficaram mais caros.</p>
+      <h2>{hasOfficial ? "Você × IPCA oficial" : "Seu índice mês a mês"}</h2>
+      <p className="muted card-sub">
+        100 = {month(index.points[0].start)}. Acima de 100, os preços subiram desde então.
+      </p>
       <LineChart
-        series={[{ id: "idx", label: "Índice", color: "var(--series-1)", points: index.points.map((p) => ({ t: p.start, v: p.value })) }]}
+        series={series}
         format={fmt}
         tickFormat={(v) => String(Math.round(v))}
         xFormat={month}
         reference={100}
-        area
-        ariaLabel="Índice de inflação pessoal por mês"
+        area={!hasOfficial}
+        ariaLabel={hasOfficial ? "Sua inflação comparada ao IPCA oficial, por mês" : "Índice de inflação pessoal por mês"}
       />
       <TableView
-        head={["Mês", "Índice", "Produtos comparados"]}
-        rows={index.points.map((p) => [month(p.start), fmt(p.value), p.compared ? int(p.compared) : "—"])}
+        head={hasOfficial ? ["Mês", "Você", "IPCA oficial", "Produtos comparados"] : ["Mês", "Você", "Produtos comparados"]}
+        rows={allMonths.map((m) => {
+          const you = youByMonth.get(m);
+          const off = offByMonth.get(m);
+          const row = [month(monthStart(m)), you ? fmt(you.value) : "—"];
+          if (hasOfficial) row.push(off !== undefined ? fmt(off) : "não divulgado");
+          row.push(you?.compared ? int(you.compared) : "—");
+          return row;
+        })}
       />
+      {source && (
+        <p className="muted footnote">
+          IPCA: {source.source}
+          {source.updated_at &&
+            `, atualizado em ${new Date(source.updated_at).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}`}
+          .
+          {source.error && " Não foi possível atualizar agora; mostrando os últimos dados salvos."}
+        </p>
+      )}
     </section>
   );
 }

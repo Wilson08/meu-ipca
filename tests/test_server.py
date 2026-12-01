@@ -21,7 +21,8 @@ def server(tmp_path):
     (static / "assets").mkdir(parents=True)
     (static / "index.html").write_text("<!doctype html><title>dashboard</title>")
     (static / "assets" / "app.js").write_text("console.log(1)")
-    handler = make_handler(tmp_path / "t.db", tmp_path / "raw", 0, static_dir=static)
+    fake_ipca = lambda start, end: [{"data": "01/11/2026", "valor": "0.20"}]  # noqa: E731
+    handler = make_handler(tmp_path / "t.db", tmp_path / "raw", 0, static_dir=static, ipca_fetch=fake_ipca)
     srv = ThreadingHTTPServer(("127.0.0.1", 0), handler)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{srv.server_address[1]}", tmp_path
@@ -64,6 +65,7 @@ def test_api_data(server):
     (receipt,) = data["receipts"]
     assert receipt["total"] == 2210.0 and receipt["item_count"] == 3
     assert data["items"][1]["quantity"] == 1.065
+    assert data["official_ipca"]["months"] == [{"month": "2026-11", "pct": 0.2}]
 
 
 def test_ingest_saves_invoice_and_raw_page(server):

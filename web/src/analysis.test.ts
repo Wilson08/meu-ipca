@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  compareWithOfficial,
+  officialIndex,
   applyFilters,
   dayOf,
   personalIndex,
@@ -131,5 +133,35 @@ describe("filters and summaries", () => {
     const milk = productSummaries(purchases(d)).find((p) => p.key === "A:milk")!;
     expect(milk.purchases).toHaveLength(3);
     expect(milk.timesBought).toBe(2);
+  });
+});
+
+describe("official IPCA", () => {
+  const months = [
+    { month: "2026-10", pct: 0.5 },
+    { month: "2026-11", pct: 1 },
+    { month: "2026-09", pct: 9 }, // before the base month: ignored
+  ];
+
+  it("chains from the personal base month and stops at unpublished months", () => {
+    const pts = officialIndex("2026-09", "2026-12", months);
+    expect(pts.map((p) => p.month)).toEqual(["2026-09", "2026-10", "2026-11"]);
+    expect(pts[0].value).toBe(100);
+    expect(pts[2].value).toBeCloseTo(100 * 1.005 * 1.01, 10);
+  });
+
+  it("compares over the same months", () => {
+    const personal = personalIndex(purchases(data())); // Oct -> Nov: +10%
+    const cmp = compareWithOfficial(personal, officialIndex("2026-10", "2026-11", months))!;
+    expect(cmp.end).toBe("2026-11");
+    expect(cmp.isLatest).toBe(true);
+    expect(cmp.personal).toBeCloseTo(0.1, 10);
+    expect(cmp.official).toBeCloseTo(0.01, 10);
+  });
+
+  it("has no comparison until a month after the base is published", () => {
+    const personal = personalIndex(purchases(data()));
+    const onlyBase = officialIndex("2026-10", "2026-11", []);
+    expect(compareWithOfficial(personal, onlyBase)).toBeNull();
   });
 });

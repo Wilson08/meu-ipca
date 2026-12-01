@@ -65,7 +65,21 @@ export function LineChart({
 
   const at = active === null ? null : ts[active];
   const single = series.length === 1 ? series[0] : null;
-  const lastPoint = single?.points[single.points.length - 1];
+
+  // End labels for up to 4 series; a label that would overlap one already placed is
+  // left to the legend and tooltip rather than nudged away from its line.
+  const endLabels: { id: string; x: number; y: number; text: string }[] = [];
+  if (series.length <= 4) {
+    const ends = series
+      .map((s) => {
+        const last = [...s.points].sort((a, b) => a.t - b.t)[s.points.length - 1];
+        return last && { id: s.id, x: x(last.t) + 10, y: y(last.v), text: format(last.v) };
+      })
+      .filter((e): e is NonNullable<typeof e> => Boolean(e));
+    for (const e of ends) {
+      if (endLabels.every((p) => Math.abs(p.x - e.x) > 64 || Math.abs(p.y - e.y) >= 14)) endLabels.push(e);
+    }
+  }
 
   return (
     <div className="chart" ref={ref}>
@@ -121,11 +135,11 @@ export function LineChart({
               </g>
             );
           })}
-          {lastPoint && (
-            <text className="value-label" x={x(lastPoint.t) + 10} y={y(lastPoint.v)} dy="0.32em">
-              {format(lastPoint.v)}
+          {endLabels.map((l) => (
+            <text key={l.id} className="value-label" x={l.x} y={l.y} dy="0.32em">
+              {l.text}
             </text>
-          )}
+          ))}
           <rect
             className="hit"
             x={M.left - 8}

@@ -1,4 +1,4 @@
-import type { Data, Item, Receipt, Store } from "./types";
+import type { Data, Item, OfficialMonth, Receipt, Store } from "./types";
 
 export const DAY = 86_400_000;
 
@@ -251,4 +251,60 @@ export function personalIndex(ps: Purchase[]): PersonalIndex {
     change: comparable ? last.value / 100 - 1 : null,
     lastChange: prev && last.compared > 0 ? last.value / prev.value - 1 : null,
   };
+}
+
+// ---------------------------------------------------------------- official IPCA
+
+export function nextMonth(key: string): string {
+  const [y, m] = key.split("-").map(Number);
+  return monthKey(Date.UTC(y, m, 1));
+}
+
+export interface OfficialPoint {
+  month: string;
+  start: number;
+  value: number; // 100 = `firstMonth`, same base as the personal index
+}
+
+/**
+ * The official IPCA chained from the same base month as the personal index.
+ * IPCA for month m is the change from m-1 to m, so it lines up with how the personal
+ * index moves from one month to the next. Stops at the first month not yet published.
+ */
+export function officialIndex(firstMonth: string, lastMonth: string, months: OfficialMonth[]): OfficialPoint[] {
+  const pct = new Map(months.map((m) => [m.month, m.pct]));
+  const out: OfficialPoint[] = [{ month: firstMonth, start: monthStart(firstMonth), value: 100 }];
+  let value = 100;
+  for (let m = nextMonth(firstMonth); m <= lastMonth; m = nextMonth(m)) {
+    const p = pct.get(m);
+    if (p === undefined) break;
+    value *= 1 + p / 100;
+    out.push({ month: m, start: monthStart(m), value });
+  }
+  return out;
+}
+
+export interface Comparison {
+  end: string; // last month both are known
+  isLatest: boolean; // end is the latest month of the personal index
+  personal: number;
+  official: number;
+}
+
+/** Personal vs official change over the same months: up to the latest month both are known. */
+export function compareWithOfficial(personal: PersonalIndex, official: OfficialPoint[]): Comparison | null {
+  if (!personal.comparable) return null;
+  const off = new Map(official.map((p) => [p.month, p.value]));
+  const points = personal.points;
+  for (let i = points.length - 1; i > 0; i--) {
+    const o = off.get(points[i].month);
+    if (o === undefined) continue;
+    return {
+      end: points[i].month,
+      isLatest: i === points.length - 1,
+      personal: points[i].value / 100 - 1,
+      official: o / 100 - 1,
+    };
+  }
+  return null;
 }

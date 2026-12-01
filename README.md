@@ -19,8 +19,7 @@ Early stage. Working today:
 - NF-e / NFC-e XML import
 - SEFAZ-SP NFC-e query pages (the page the receipt QR code opens), saved as HTML
 - SQLite storage and a small CLI
-
-- A local dashboard with your personal inflation index
+- A local dashboard with your personal inflation index, compared with the official IPCA (IBGE, via the Banco Central API)
 
 Next: matching the same product across stores when there is no barcode.
 

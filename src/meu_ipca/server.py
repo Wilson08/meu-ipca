@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import db
+from . import db, ipca
 from .loader import load_invoice
 from .parser import InvoiceParseError
 
@@ -100,7 +100,11 @@ def _no_dashboard_page() -> str:
 
 
 def make_handler(
-    db_path: Path, raw_dir: Path, port: int, static_dir: Path = DEFAULT_STATIC_DIR
+    db_path: Path,
+    raw_dir: Path,
+    port: int,
+    static_dir: Path = DEFAULT_STATIC_DIR,
+    ipca_fetch: ipca.Fetcher = ipca.fetch_sgs,
 ) -> type[BaseHTTPRequestHandler]:
     static_root = static_dir.resolve()
 
@@ -121,7 +125,14 @@ def make_handler(
             elif path == "/api/data":
                 conn = db.connect(db_path)
                 try:
-                    payload = json.dumps(db.export_data(conn), ensure_ascii=False)
+                    data = db.export_data(conn)
+                    first = min((r["issued_at"][:7] for r in data["receipts"]), default=None)
+                    data["official_ipca"] = (
+                        ipca.official_ipca(conn, first, fetch=ipca_fetch) if first else None
+                    )
+                    if data["official_ipca"] and data["official_ipca"]["error"]:
+                        self.log_message("%s", data["official_ipca"]["error"])
+                    payload = json.dumps(data, ensure_ascii=False)
                 finally:
                     conn.close()
                 self._send(HTTPStatus.OK, payload, "application/json; charset=utf-8")

@@ -257,6 +257,15 @@ input[type="search"] {
   max-width: 60ch;
 }
 
+.hero-compare {
+  color: var(--text-secondary);
+}
+
+.footnote {
+  font-size: 12px;
+  margin: 12px 0 0;
+}
+
 .kpis {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
