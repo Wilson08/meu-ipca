@@ -1,0 +1,15 @@
+LICENSE
+README.md
+pyproject.toml
+src/meu_ipca/__init__.py
+src/meu_ipca/cli.py
+src/meu_ipca/db.py
+src/meu_ipca/models.py
+src/meu_ipca/parser.py
+src/meu_ipca.egg-info/PKG-INFO
+src/meu_ipca.egg-info/SOURCES.txt
+src/meu_ipca.egg-info/dependency_links.txt
+src/meu_ipca.egg-info/entry_points.txt
+src/meu_ipca.egg-info/requires.txt
+src/meu_ipca.egg-info/top_level.txt
+tests/test_parser.py

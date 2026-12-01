@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic invoice for development. Fake CNPJ, fake access key, no real data. -->
+<nfeProc xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00">
+  <NFe>
+    <infNFe Id="NFe35261100000000000100650010000001231000001234" versao="4.00">
+      <ide>
+        <cUF>35</cUF>
+        <mod>65</mod>
+        <serie>1</serie>
+        <nNF>123</nNF>
+        <dhEmi>2026-11-14T10:32:00-03:00</dhEmi>
+      </ide>
+      <emit>
+        <CNPJ>00000000000100</CNPJ>
+        <xNome>SUPERMERCADO EXEMPLO LTDA</xNome>
+        <xFant>Mercado Exemplo</xFant>
+        <enderEmit>
+          <xLgr>RUA DAS FLORES</xLgr>
+          <nro>100</nro>
+          <xBairro>CENTRO</xBairro>
+          <cMun>3550308</cMun>
+          <xMun>SAO PAULO</xMun>
+          <UF>SP</UF>
+          <CEP>01000000</CEP>
+        </enderEmit>
+      </emit>
+      <det nItem="1">
+        <prod>
+          <cProd>0001</cProd>
+          <cEAN>7891000100103</cEAN>
+          <xProd>LEITE INTEGRAL 1L</xProd>
+          <NCM>04012010</NCM>
+          <CFOP>5102</CFOP>
+          <uCom>UN</uCom>
+          <qCom>6.0000</qCom>
+          <vUnCom>5.4900</vUnCom>
+          <vProd>32.94</vProd>
+          <cEANTrib>7891000100103</cEANTrib>
+        </prod>
+      </det>
+      <det nItem="2">
+        <prod>
+          <cProd>0002</cProd>
+          <cEAN>SEM GTIN</cEAN>
+          <xProd>BANANA PRATA</xProd>
+          <NCM>08039000</NCM>
+          <CFOP>5102</CFOP>
+          <uCom>KG</uCom>
+          <qCom>1.2500</qCom>
+          <vUnCom>6.9900</vUnCom>
+          <vProd>8.74</vProd>
+          <vDesc>0.50</vDesc>
+          <cEANTrib>SEM GTIN</cEANTrib>
+        </prod>
+      </det>
+      <total>
+        <ICMSTot>
+          <vProd>41.68</vProd>
+          <vDesc>0.50</vDesc>
+          <vNF>41.18</vNF>
+        </ICMSTot>
+      </total>
+    </infNFe>
+  </NFe>
+</nfeProc>

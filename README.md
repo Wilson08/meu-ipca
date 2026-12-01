@@ -14,12 +14,25 @@ Official indices like the IPCA measure an average basket for an average family. 
 
 ## Status
 
-Early stage: project scaffolding only.
+Early stage: the NF-e XML parser, SQLite storage and a small CLI work. Product normalization, the index calculation and the visualization are next.
 
-## Planned structure
+## Usage
 
 ```
-data/samples/   sample (anonymized) invoices for development
+pip install -e ".[dev]"
+meu-ipca import path/to/xmls/      # files or folders, safe to re-run
+meu-ipca list
+pytest
+```
+
+The database lives in `data/meu-ipca.db` (git-ignored).
+
+## Structure
+
+```
+src/meu_ipca/   parser, models, SQLite storage, CLI
+tests/          pytest suite
+data/samples/   synthetic invoices for development
 docs/           design notes and data model
 ```
 
