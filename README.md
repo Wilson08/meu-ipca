@@ -1,0 +1,34 @@
+# meu-ipca
+
+Your own personal inflation index, built from your own receipts.
+
+Official indices like the IPCA measure an average basket for an average family. **meu-ipca** reads your NF-e / NFC-e (Brazilian electronic invoices), extracts what you bought, how much you paid and where, and tracks how prices of *your* basket change over time.
+
+## Goals
+
+- Read NF-e / NFC-e (XML, QR code URL or 44-digit access key)
+- List products, unit prices, quantities and the store (CNPJ, name, address)
+- Normalize products so the same item can be compared across stores and dates
+- Compute a personal inflation index over time
+- Show it in a modern, interactive visualization
+
+## Status
+
+Early stage: project scaffolding only.
+
+## Planned structure
+
+```
+data/samples/   sample (anonymized) invoices for development
+docs/           design notes and data model
+```
+
+## License
+
+Source-available under the [PolyForm Noncommercial License 1.0.0](LICENSE). You can read, use, modify and share it for noncommercial purposes (personal use, research, education, hobby projects). Commercial use is not permitted without a separate agreement with the author.
+
+Required Notice: Copyright (c) 2026 Wilson Ortega
+
+## Privacy
+
+Invoices contain personal data (CPF, addresses, purchase habits). Real invoices must never be committed: `data/raw/` and `data/*.db` are git-ignored.

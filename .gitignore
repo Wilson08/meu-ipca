@@ -1,0 +1,22 @@
+# Personal data: never commit real invoices
+data/raw/
+data/*.db
+data/*.sqlite
+*.xml
+!data/samples/*.xml
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Node
+node_modules/
+dist/
+
+# Env / OS / editor
+.env
+.DS_Store
+.idea/
+.vscode/
