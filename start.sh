@@ -18,7 +18,7 @@ command -v npm >/dev/null || die "npm not found (Node.js 20 or newer is required
 # 1. Python environment
 if [ ! -x .venv/bin/python ]; then
   say "Creating Python environment (.venv)"
-  if ! python3 -m venv .venv 2>/dev/null; then
+  if ! python3 -m venv .venv >/dev/null 2>&1; then
     # Debian/Ubuntu without the python3-venv package: use virtualenv instead (no sudo needed)
     rm -rf .venv
     python3 -m pip install --quiet --user virtualenv

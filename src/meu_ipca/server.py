@@ -203,7 +203,7 @@ def make_handler(
 def serve(db_path: Path, raw_dir: Path, port: int) -> None:
     db_path.parent.mkdir(parents=True, exist_ok=True)
     server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(db_path, raw_dir, port))
-    print(f"meu-ipca listening on http://localhost:{port}  (Ctrl+C to stop)")
+    print(f"meu-ipca listening on http://localhost:{port}  (Ctrl+C to stop)", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
