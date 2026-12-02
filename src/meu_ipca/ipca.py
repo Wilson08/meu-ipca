@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
@@ -35,8 +36,15 @@ def fetch_sgs(start: str, end: str) -> list[dict]:
     """start/end as DD/MM/YYYY. Returns [{"data": "01/10/2026", "valor": "0.14"}, ...]."""
     url = SGS_URL.format(start=start, end=end)
     req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "meu-ipca"})
-    with urllib.request.urlopen(req, timeout=8) as resp:
-        return json.load(resp)
+    try:
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            return json.load(resp)
+    except urllib.error.HTTPError as exc:
+        # The API answers 404 when nothing is published in the range yet (e.g. all your
+        # receipts are from the current month). That's "no data", not a failure.
+        if exc.code == 404:
+            return []
+        raise
 
 
 def official_ipca(

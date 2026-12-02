@@ -1,6 +1,10 @@
+import io
+import urllib.error
 from datetime import datetime, timedelta, timezone
 
-from meu_ipca import db
+import pytest
+
+from meu_ipca import db, ipca
 from meu_ipca.ipca import official_ipca
 
 NOW = datetime(2026, 12, 1, 12, tzinfo=timezone.utc)
@@ -55,3 +59,21 @@ def test_offline_serves_cache_with_error(tmp_path):
     result = official_ipca(conn, "2026-09", fetch=FakeApi(fail=True), now=NOW + timedelta(days=1))
     assert len(result["months"]) == 3
     assert "network unreachable" in result["error"]
+
+
+def test_unpublished_range_is_empty_not_an_error(monkeypatch):
+    # The real API answers 404 when nothing is published in the range yet.
+    def not_found(*args, **kwargs):
+        raise urllib.error.HTTPError("url", 404, "Not Found", {}, io.BytesIO(b""))
+
+    monkeypatch.setattr(ipca.urllib.request, "urlopen", not_found)
+    assert ipca.fetch_sgs("01/11/2026", "02/12/2026") == []
+
+
+def test_other_http_errors_still_fail(monkeypatch):
+    def server_error(*args, **kwargs):
+        raise urllib.error.HTTPError("url", 500, "Server Error", {}, io.BytesIO(b""))
+
+    monkeypatch.setattr(ipca.urllib.request, "urlopen", server_error)
+    with pytest.raises(urllib.error.HTTPError):
+        ipca.fetch_sgs("01/11/2026", "02/12/2026")
