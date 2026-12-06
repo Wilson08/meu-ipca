@@ -69,7 +69,14 @@ describe("personalIndex", () => {
       item("r2", "milk", 1, 20), item("r2", "tv", 1, 90),
     ];
     // milk doubled but was 10% of spending -> +10%
-    expect(personalIndex(purchases(d)).change).toBeCloseTo(0.1, 10);
+    const idx = personalIndex(purchases(d));
+    expect(idx.change).toBeCloseTo(0.1, 10);
+    // the card names the products compared, biggest price change first
+    expect(idx.points[1].products.map((p) => [p.description, p.before, p.now, p.change])).toEqual([
+      ["PRODUTO milk", 10, 20, 1],
+      ["PRODUTO tv", 90, 90, 0],
+    ]);
+    expect(idx.points[0].products).toEqual([]);
   });
 
   it("is not comparable with a single month", () => {

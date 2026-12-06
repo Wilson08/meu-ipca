@@ -261,6 +261,51 @@ input[type="search"] {
   color: var(--text-secondary);
 }
 
+/* Products behind the latest month's number */
+.compared {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  max-width: 60ch;
+  font-size: 14px;
+}
+
+.compared li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 4px 0;
+  border-top: 1px solid var(--border);
+}
+
+.compared-name {
+  flex: 1 1 14ch;
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.compared-prices {
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.compared-change {
+  min-width: 6ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+/* A price going up is bad news for you; down is good. */
+.compared-change.up {
+  color: var(--status-critical);
+}
+
+.compared-change.down {
+  color: var(--status-good);
+}
+
 .footnote {
   font-size: 12px;
   margin: 12px 0 0;

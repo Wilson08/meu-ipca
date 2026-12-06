@@ -190,11 +190,21 @@ export function productSummaries(ps: Purchase[]): ProductSummary[] {
 
 // ---------------------------------------------------------------- personal index
 
+export interface ComparedProduct {
+  key: string;
+  description: string;
+  unit: string;
+  before: number; // average unit price in the previous month with data
+  now: number; // average unit price this month
+  change: number; // now / before - 1
+}
+
 export interface IndexPoint {
   month: string;
   start: number;
   value: number; // 100 = first month
   compared: number; // products priced in both this month and the previous one
+  products: ComparedProduct[]; // those products, biggest price change first
 }
 
 export interface PersonalIndex {
@@ -211,6 +221,7 @@ export interface PersonalIndex {
  */
 export function personalIndex(ps: Purchase[]): PersonalIndex {
   const byMonth = new Map<string, Map<string, { q: number; spend: number }>>();
+  const names = new Map<string, { description: string; unit: string; day: number }>();
   for (const p of ps) {
     const month = byMonth.get(p.month) ?? new Map();
     const entry = month.get(p.key) ?? { q: 0, spend: 0 };
@@ -218,6 +229,8 @@ export function personalIndex(ps: Purchase[]): PersonalIndex {
     entry.spend += p.spend;
     month.set(p.key, entry);
     byMonth.set(p.month, month);
+    const known = names.get(p.key);
+    if (!known || p.day > known.day) names.set(p.key, { description: p.description, unit: p.unit, day: p.day });
   }
 
   const months = [...byMonth.keys()].sort();
@@ -225,6 +238,7 @@ export function personalIndex(ps: Purchase[]): PersonalIndex {
   let value = 100;
   months.forEach((m, i) => {
     let compared = 0;
+    const products: ComparedProduct[] = [];
     if (i > 0) {
       const prev = byMonth.get(months[i - 1])!;
       const cur = byMonth.get(m)!;
@@ -236,10 +250,15 @@ export function personalIndex(ps: Purchase[]): PersonalIndex {
         num += (now.spend / now.q) * before.q;
         den += before.spend;
         compared += 1;
+        const b = before.spend / before.q;
+        const n = now.spend / now.q;
+        const name = names.get(key)!;
+        products.push({ key, description: name.description, unit: name.unit, before: b, now: n, change: n / b - 1 });
       }
       if (den > 0) value *= num / den;
+      products.sort((x, y) => Math.abs(y.change) - Math.abs(x.change) || x.description.localeCompare(y.description));
     }
-    points.push({ month: m, start: monthStart(m), value, compared });
+    points.push({ month: m, start: monthStart(m), value, compared, products });
   });
 
   const comparable = points.some((p) => p.compared > 0);

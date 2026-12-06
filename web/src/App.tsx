@@ -7,6 +7,7 @@ import {
   personalIndex,
   type Comparison,
   type OfficialPoint,
+  type ComparedProduct,
   type PersonalIndex,
   productSummaries,
   purchases,
@@ -189,8 +190,9 @@ function Hero({ index, comparison }: { index: PersonalIndex; comparison: Compari
           <p className="muted">
             desde {month(index.points[0].start)}
             {index.lastChange !== null &&
-              ` · ${pct(index.lastChange)} em ${month(last.start)}, comparando ${plural(last.compared, "produto", "produtos")}`}
+              ` · ${pct(index.lastChange)} em ${month(last.start)}, comparando ${plural(last.compared, "produto", "produtos")}:`}
           </p>
+          {last.products.length > 0 && <ComparedList products={last.products} />}
           {comparison && (
             <p className="hero-compare">
               {comparison.isLatest ? (
@@ -216,6 +218,30 @@ function Hero({ index, comparison }: { index: PersonalIndex; comparison: Compari
         </>
       )}
     </section>
+  );
+}
+
+const COMPARED_SHOWN = 5;
+
+/** The products behind the latest month's number, so it's clear what was compared. */
+function ComparedList({ products }: { products: ComparedProduct[] }) {
+  const shown = products.slice(0, COMPARED_SHOWN);
+  const rest = products.length - shown.length;
+  return (
+    <ul className="compared">
+      {shown.map((p) => (
+        <li key={p.key}>
+          <span className="compared-name">{p.description}</span>
+          <span className="compared-prices">
+            {unitPrice(p.before, p.unit)} → {unitPrice(p.now, p.unit)}
+          </span>
+          <span className={`compared-change ${p.change > 0.0005 ? "up" : p.change < -0.0005 ? "down" : ""}`}>
+            {pct(p.change)}
+          </span>
+        </li>
+      ))}
+      {rest > 0 && <li className="muted">+ {plural(rest, "outro produto", "outros produtos")}</li>}
+    </ul>
   );
 }
 
