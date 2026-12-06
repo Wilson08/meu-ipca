@@ -97,3 +97,124 @@ def test_ingest_reports_unparseable_page(server):
     url, _ = server
     status, body = post(url, "<html><body>nope</body></html>")
     assert status == 422 and "Could not import" in body
+
+
+# ---------------------------------------------------------------- with a token (deployed)
+
+TOKEN = "test-token-0123456789abcdef"
+DISCOUNT = SAMPLE.parent / "receipt-discount.html"
+DISCOUNT_KEY = "35261111222333000181650080000123451080720591"
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+@pytest.fixture
+def locked(tmp_path):
+    static = tmp_path / "dist"
+    static.mkdir()
+    (static / "index.html").write_text("<!doctype html><title>dashboard</title>")
+    handler = make_handler(tmp_path / "t.db", tmp_path / "raw", 0, static_dir=static,
+                           ipca_fetch=lambda s, e: [], token=TOKEN)
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{srv.server_address[1]}", tmp_path
+    srv.shutdown()
+    srv.server_close()
+
+
+def call(url, method="GET", data=None, headers=None):
+    req = urllib.request.Request(url, data=data, method=method, headers=headers or {})
+    opener = urllib.request.build_opener(NoRedirect)
+    try:
+        with opener.open(req) as resp:
+            return resp.status, dict(resp.headers), resp.read().decode()
+    except urllib.error.HTTPError as exc:
+        return exc.code, dict(exc.headers), exc.read().decode()
+
+
+def api_post(url, payload, token=TOKEN):
+    headers = {"Content-Type": "application/json"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    status, _, body = call(url + "/api/receipts", "POST", json.dumps(payload).encode(), headers)
+    return status, json.loads(body)
+
+
+def test_locked_server_requires_login(locked):
+    url, _ = locked
+    status, headers, _ = call(url + "/")
+    assert status == 303 and headers["Location"].startswith("/login")
+    assert call(url + "/api/data")[0] == 401
+    assert call(url + "/install")[0] == 303
+    assert call(url + "/healthz")[0] == 200
+
+
+def test_login_sets_session_cookie(locked):
+    url, _ = locked
+    form = urlencode({"token": "wrong", "next": "/"}).encode()
+    assert call(url + "/login", "POST", form)[0] == 401
+    form = urlencode({"token": TOKEN, "next": "/install"}).encode()
+    status, headers, _ = call(url + "/login", "POST", form, {"X-Forwarded-Proto": "https"})
+    assert status == 303 and headers["Location"] == "/install"
+    cookie = headers["Set-Cookie"]
+    assert "HttpOnly" in cookie and "Secure" in cookie
+    session = cookie.split(";")[0]
+    status, _, body = call(url + "/install", headers={"Cookie": session, "Host": "ipca.example",
+                                                     "X-Forwarded-Proto": "https"})
+    # The bookmarklet posts to the public address and carries the token.
+    assert status == 200 and "https://ipca.example/ingest" in body and TOKEN in body
+    assert call(url + "/api/data", headers={"Cookie": session})[0] == 200
+
+
+def test_login_ignores_offsite_next(locked):
+    url, _ = locked
+    form = urlencode({"token": TOKEN, "next": "//evil.example"}).encode()
+    assert call(url + "/login", "POST", form)[1]["Location"] == "/"
+
+
+def test_bookmarklet_needs_token_when_locked(locked):
+    url, _ = locked
+    page = SAMPLE.read_text()
+    status, _, _ = call(url + "/ingest", "POST", urlencode({"html": page}).encode(), {"Origin": SEFAZ})
+    assert status == 401
+    status, _, body = call(url + "/ingest", "POST", urlencode({"html": page, "token": TOKEN}).encode(),
+                           {"Origin": SEFAZ})
+    assert status == 200 and "Saved" in body
+
+
+def test_api_receipt_added_then_duplicate(locked):
+    url, tmp = locked
+    payload = {"key": DISCOUNT_KEY, "url": "https://x", "captured_at": "2026-12-06T16:18:47-03:00",
+               "html": DISCOUNT.read_text()}
+    status, body = api_post(url, payload)
+    assert status == 200 and body["status"] == "added"
+    assert body["summary"]["items"] == 4
+    assert (body["summary"]["total"], body["summary"]["discount"]) == ("98.56", "0.65")
+    assert (tmp / "raw" / f"{DISCOUNT_KEY}.html").exists()
+    assert api_post(url, payload)[1]["status"] == "duplicate"
+    conn = db.connect(tmp / "t.db")
+    assert conn.execute("SELECT discount FROM invoices").fetchone()[0] == "0.65"
+
+
+def test_api_receipt_rejections(locked):
+    url, tmp = locked
+    page = DISCOUNT.read_text()
+    assert api_post(url, {"key": DISCOUNT_KEY, "html": page}, token=None)[0] == 401
+    assert api_post(url, {"key": DISCOUNT_KEY, "html": page}, token="nope")[0] == 401
+    assert api_post(url, {"key": "123", "html": page})[0] == 400
+    status, body = api_post(url, {"key": "3" * 44, "html": page})
+    assert status == 422 and "different receipt" in body["error"]
+    status, body = api_post(url, {"key": DISCOUNT_KEY, "html": "<title>Request Rejected</title>"})
+    assert status == 422 and body["status"] == "rejected"
+    assert len(list((tmp / "raw" / "failed").iterdir())) == 2
+
+
+def test_refuses_public_address_without_token(tmp_path):
+    from meu_ipca.server import serve
+    with pytest.raises(SystemExit, match="MEU_IPCA_TOKEN"):
+        serve(tmp_path / "t.db", tmp_path / "raw", 0, host="0.0.0.0")
+    with pytest.raises(SystemExit, match="too short"):
+        serve(tmp_path / "t.db", tmp_path / "raw", 0, host="0.0.0.0", token="short")

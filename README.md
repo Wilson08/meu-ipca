@@ -4,7 +4,7 @@ Your own personal inflation index, built from your own receipts.
 
 Official indices like the IPCA measure an average basket for an average family. **meu-ipca** reads your Brazilian electronic receipts (NFC-e / NF-e), records what you bought, how much you paid and where, and shows how the prices of *your* basket change over time, side by side with the official IPCA.
 
-**Status: MVP (v0.1.0).** Everything runs on your own computer: a small local server, a browser button to send receipts, and a dashboard.
+**Status: v0.2.0.** Runs on your own computer (below) or on your own server with a login ([DEPLOY.md](DEPLOY.md)), where it also receives receipts from the meu-ipca phone app.
 
 ## Quick start
 
@@ -79,6 +79,12 @@ Importing the same receipt twice does nothing, so re-running is safe.
 | The IPCA note says it couldn't update | You're offline or the Banco Central API is down. The dashboard keeps using the last saved values. |
 | `python3 -m venv` fails on Ubuntu/Debian | `start.sh` falls back to `virtualenv` automatically, so no `sudo` is needed. |
 
+## Running it on a server
+
+See [DEPLOY.md](DEPLOY.md): Coolify or Docker, a token-protected login, HTTPS, backups and the phone app's API.
+
+Other commands: `meu-ipca reparse` rebuilds the database from the kept pages after a parser fix.
+
 ## Your data
 
 - Everything is in the `data/` folder: `data/meu-ipca.db` (the database) and `data/raw/` (a copy of each page received, so receipts can be re-read if the parser improves).
@@ -91,7 +97,7 @@ Importing the same receipt twice does nothing, so re-running is safe.
 - **São Paulo only** for the QR-code pages (SEFAZ-SP). NF-e/NFC-e XML files from any state work through `import`.
 - **No cross-store matching without a barcode.** SEFAZ-SP pages only show each store's own product code, so "LEITE 1L" at two different stores counts as two products. Products with a barcode (in XML files) are matched across stores.
 - **Discounts** on SEFAZ-SP pages are only shown for the whole receipt, so item prices are shelf prices.
-- **One person, one computer.** There are no accounts and no sync between devices.
+- **One person.** One token gives access to everything; there are no separate accounts.
 - The button works on desktop browsers. On phones, bookmarklets are awkward to install and use.
 
 ## Development
@@ -107,7 +113,8 @@ start.sh        set up and run everything
 src/meu_ipca/   parsers (XML, SEFAZ-SP pages), SQLite storage, IPCA client, local server, CLI
 web/            dashboard (React + TypeScript, Vite); built into web/dist and served by the server
 tests/          pytest suite
-data/samples/   synthetic receipts for tests (no real data)
+data/samples/   test receipts: synthetic, or real pages anonymized (fake store, key and products)
+Dockerfile      server image; see DEPLOY.md
 ```
 
 ## License

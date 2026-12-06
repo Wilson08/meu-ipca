@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "meu-ipca"
-version = "0.1.0"
+version = "0.2.0"
 description = "Your personal inflation index, built from your own NF-e receipts"
 readme = "README.md"
 requires-python = ">=3.10"

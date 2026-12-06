@@ -20,7 +20,8 @@ CREATE TABLE IF NOT EXISTS invoices (
     model TEXT, series TEXT, number TEXT,
     issued_at TEXT NOT NULL,
     store_cnpj TEXT NOT NULL REFERENCES stores(cnpj),
-    total TEXT NOT NULL
+    total TEXT NOT NULL,
+    discount TEXT NOT NULL DEFAULT '0'
 );
 CREATE TABLE IF NOT EXISTS items (
     access_key TEXT NOT NULL REFERENCES invoices(access_key),
@@ -42,7 +43,16 @@ def connect(path: str | Path) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.executescript(SCHEMA)
+    _migrate(conn)
     return conn
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    """Bring databases made by older versions up to date."""
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(invoices)")}
+    if "discount" not in cols:  # v0.1.0
+        conn.execute("ALTER TABLE invoices ADD COLUMN discount TEXT NOT NULL DEFAULT '0'")
+        conn.commit()
 
 
 def export_data(conn: sqlite3.Connection) -> dict:
@@ -90,10 +100,11 @@ def save_invoice(conn: sqlite3.Connection, invoice: Invoice) -> bool:
             (s.cnpj, s.name, s.trade_name, s.street, s.number, s.district, s.city, s.state, s.zip_code),
         )
         conn.execute(
-            "INSERT INTO invoices VALUES (?,?,?,?,?,?,?)",
+            "INSERT INTO invoices (access_key, model, series, number, issued_at, store_cnpj,"
+            " total, discount) VALUES (?,?,?,?,?,?,?,?)",
             (
                 invoice.access_key, invoice.model, invoice.series, invoice.number,
-                invoice.issued_at.isoformat(), s.cnpj, str(invoice.total),
+                invoice.issued_at.isoformat(), s.cnpj, str(invoice.total), str(invoice.discount),
             ),
         )
         conn.executemany(

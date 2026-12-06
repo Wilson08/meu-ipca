@@ -49,3 +49,5 @@ class Invoice:
     store: Store
     total: Decimal
     items: list[Item] = field(default_factory=list)
+    #: Receipt-level discount ("Descontos" on SP pages); `total` is already net of it.
+    discount: Decimal = Decimal("0")

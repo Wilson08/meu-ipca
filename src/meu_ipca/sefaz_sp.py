@@ -106,6 +106,8 @@ def parse_sp_html(html: bytes | str) -> Invoice:
         )
     if not items:
         raise InvoiceParseError("no items found")
+    totals = _totals(root)
+    _check_totals(items, totals)
 
     info = _clean(root.get_element_by_id("infos", root).text_content())
     issued = re.search(r"Emissão:\s*(\d{2}/\d{2}/\d{4} \d{2}:\d{2}:\d{2})", info)
@@ -121,15 +123,50 @@ def parse_sp_html(html: bytes | str) -> Invoice:
         number=number.group(1) if number else None,
         issued_at=datetime.strptime(issued.group(1), "%d/%m/%Y %H:%M:%S").replace(tzinfo=BRT),
         store=store,
-        total=_total_to_pay(root),
+        total=totals["to_pay"],
+        discount=totals["discount"],
         items=items,
     )
 
 
-def _total_to_pay(root: etree._Element) -> Decimal:
+def _totals(root: etree._Element) -> dict[str, Decimal | int | None]:
+    """Read the totals box: "Qtd. total de itens", "Valor total", "Descontos", "Valor a pagar"."""
+    found: dict[str, str] = {}
     for line in root.xpath("//div[@id='totalNota']/div"):
         label = line.find("label")
         value = line.find_class("totalNumb")
-        if label is not None and value and "Valor a pagar" in label.text_content():
-            return _br_decimal(value[0].text_content())
-    raise InvoiceParseError("total not found")
+        if label is None or not value:
+            continue
+        text = label.text_content()
+        for key, needle in (("count", "Qtd. total de itens"), ("gross", "Valor total"),
+                            ("discount", "Descontos"), ("to_pay", "Valor a pagar")):
+            if needle in text and key not in found:
+                found[key] = value[0].text_content()
+    if "to_pay" not in found:
+        raise InvoiceParseError("total not found")
+    count = re.sub(r"\D", "", found.get("count", ""))
+    return {
+        "count": int(count) if count else None,
+        "gross": _br_decimal(found["gross"]) if "gross" in found else None,
+        "discount": _br_decimal(found["discount"]) if "discount" in found else Decimal("0"),
+        "to_pay": _br_decimal(found["to_pay"]),
+    }
+
+
+def _check_totals(items: list[Item], totals: dict) -> None:
+    """R-PARSE-2: reject a page that doesn't add up, so a half-loaded page is never stored.
+
+    Items add up to "Valor total" (before the receipt-level discount); without a discount
+    SP omits "Valor total" and items add up to "Valor a pagar".
+    """
+    tolerance = Decimal("0.01") * max(len(items), 1)
+    if totals["count"] is not None and totals["count"] != len(items):
+        raise InvoiceParseError(f"page shows {len(items)} of {totals['count']} items")
+    gross = totals["gross"] if totals["gross"] is not None else totals["to_pay"] + totals["discount"]
+    items_sum = sum((i.total for i in items), Decimal("0"))
+    if abs(items_sum - gross) > tolerance:
+        raise InvoiceParseError(f"items add up to {items_sum}, receipt says {gross}")
+    if abs(gross - totals["discount"] - totals["to_pay"]) > Decimal("0.01"):
+        raise InvoiceParseError(
+            f"total {gross} minus discount {totals['discount']} is not {totals['to_pay']}"
+        )

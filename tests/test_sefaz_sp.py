@@ -65,3 +65,45 @@ def test_import_folder_skips_browser_asset_folders(tmp_path):
     (folder / "page.html").write_bytes(SAMPLE.read_bytes())
     (folder / "page_files" / "saved_resource.html").write_text("<html></html>")
     assert main(["--db", str(tmp_path / "t.db"), "import", str(folder)]) == 0
+
+
+# R-PARSE-2: totals must reconcile. Fixtures are anonymized real pages (meu-ipca-app/tools/make_fixture.py).
+def test_receipt_level_discount_is_accepted():
+    inv = parse_sp_html((SAMPLES / "receipt-discount.html").read_bytes())
+    assert len(inv.items) == 4
+    assert sum(i.total for i in inv.items) == Decimal("99.21")
+    assert (inv.discount, inv.total) == (Decimal("0.65"), Decimal("98.56"))
+
+
+def test_page_without_discount_lines_is_accepted():
+    # Without a discount SP omits "Valor total" and "Descontos".
+    inv = parse_sp_html((SAMPLES / "receipt-20-items.html").read_bytes())
+    assert (len(inv.items), inv.total, inv.discount) == (20, Decimal("464.96"), Decimal("0"))
+
+
+def test_page_with_a_missing_item_row_is_rejected():
+    import re
+    page = (SAMPLES / "receipt-discount.html").read_text()
+    page = re.sub(r'<tr id="Item \+ 2">.*?</tr>', "", page, count=1, flags=re.S)
+    with pytest.raises(InvoiceParseError, match="3 of 4 items"):
+        parse_sp_html(page)
+
+
+def test_page_whose_items_dont_add_up_is_rejected():
+    page = (SAMPLES / "receipt-20-items.html").read_text().replace(">464,96<", ">474,96<")
+    with pytest.raises(InvoiceParseError, match="add up"):
+        parse_sp_html(page)
+
+
+def test_reparse_rebuilds_database_from_raw_pages(tmp_path, capsys):
+    raw = tmp_path / "raw"
+    raw.mkdir()
+    (raw / "a.html").write_bytes((SAMPLES / "receipt-discount.html").read_bytes())
+    (raw / "b.html").write_bytes((SAMPLES / "receipt-20-items.html").read_bytes())
+    dbfile = tmp_path / "x.db"
+    assert main(["--db", str(dbfile), "reparse", "--raw-dir", str(raw)]) == 0
+    assert "2 receipts re-parsed" in capsys.readouterr().out
+    (raw / "c.html").write_text("<html>broken</html>")
+    assert main(["--db", str(dbfile), "reparse", "--raw-dir", str(raw)]) == 1  # db kept
+    from meu_ipca import db
+    assert db.connect(dbfile).execute("SELECT COUNT(*) FROM invoices").fetchone()[0] == 2
