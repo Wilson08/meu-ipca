@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useTapOutside } from "../ui";
 import { clampX, niceTicks, useWidth } from "./scale";
 
 export interface Column {
@@ -23,6 +24,7 @@ const M = { top: 24, right: 8, bottom: 28, left: 64 };
 export function ColumnChart({ data, format, tickFormat, ariaLabel, height = 220 }: Props) {
   const [ref, width] = useWidth<HTMLDivElement>();
   const [active, setActive] = useState<number | null>(null);
+  useTapOutside(ref, active !== null, () => setActive(null));
 
   const plotW = Math.max(0, width - M.left - M.right);
   const plotH = height - M.top - M.bottom;
@@ -83,7 +85,8 @@ export function ColumnChart({ data, format, tickFormat, ariaLabel, height = 220 
                 tabIndex={0}
                 aria-label={`${d.title}: ${format(d.value)}`}
                 onPointerEnter={() => setActive(i)}
-                onPointerLeave={() => setActive(null)}
+                onPointerDown={() => setActive(i)}
+                onPointerLeave={(e) => e.pointerType === "mouse" && setActive(null)}
                 onFocus={() => setActive(i)}
                 onBlur={() => setActive(null)}
               />

@@ -1,4 +1,5 @@
 import { useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useTapOutside } from "../ui";
 import { clampX, niceTicks, useWidth } from "./scale";
 
 export interface Series {
@@ -27,6 +28,7 @@ export function LineChart({
 }: Props) {
   const [ref, width] = useWidth<HTMLDivElement>();
   const [active, setActive] = useState<number | null>(null);
+  useTapOutside(ref, active !== null, () => setActive(null));
 
   const ts = [...new Set(series.flatMap((s) => s.points.map((p) => p.t)))].sort((a, b) => a - b);
   const values = series.flatMap((s) => s.points.map((p) => p.v));
@@ -149,7 +151,8 @@ export function LineChart({
             tabIndex={0}
             aria-label={`${ariaLabel}. Use as setas para navegar pelas datas.`}
             onPointerMove={onMove}
-            onPointerLeave={() => setActive(null)}
+            onPointerDown={onMove}
+            onPointerLeave={(e) => e.pointerType === "mouse" && setActive(null)}
             onFocus={() => setActive((a) => a ?? ts.length - 1)}
             onBlur={() => setActive(null)}
             onKeyDown={onKey}

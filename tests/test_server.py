@@ -152,6 +152,18 @@ def test_locked_server_requires_login(locked):
     assert call(url + "/healthz")[0] == 200
 
 
+def test_home_screen_files_need_no_login(locked):
+    url, tmp = locked
+    (tmp / "dist" / "manifest.webmanifest").write_text('{"name": "Meu IPCA"}')
+    status, headers, body = call(url + "/manifest.webmanifest")
+    assert status == 200 and headers["Content-Type"].startswith("application/manifest+json")
+    # only the listed files: anything else in dist still needs the login
+    (tmp / "dist" / "other.json").write_text("{}")
+    assert call(url + "/other.json")[0] == 303
+    # a listed file that isn't built falls through to the login, not to index.html
+    assert call(url + "/icon-192.png")[0] == 303
+
+
 def test_login_sets_session_cookie(locked):
     url, _ = locked
     form = urlencode({"token": "wrong", "next": "/"}).encode()

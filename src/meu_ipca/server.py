@@ -30,6 +30,11 @@ from .sefaz_sp import parse_sp_html
 
 MAX_BODY = 5 * 1024 * 1024
 ALLOWED_ORIGINS = {"https://www.nfce.fazenda.sp.gov.br"}
+# Served without login: the browser fetches these for "Add to home screen" without cookies.
+PUBLIC_FILES = {"/manifest.webmanifest", "/icon.svg", "/icon-192.png", "/icon-512.png",
+                "/icon-maskable-512.png", "/apple-touch-icon.png"}
+mimetypes.add_type("application/manifest+json", ".webmanifest")
+
 # The built dashboard (web/dist), relative to the repo root.
 DEFAULT_STATIC_DIR = Path(__file__).resolve().parents[2] / "web" / "dist"
 
@@ -208,6 +213,9 @@ def make_handler(
             if path == "/login":
                 nxt = (parse_qs(parts.query).get("next") or ["/"])[0]
                 self._send(HTTPStatus.OK, _login_page(next_path=nxt))
+                return
+            if path in PUBLIC_FILES and (static_root / path.lstrip("/")).is_file():
+                self._serve_static(path)
                 return
             if not self._authorized():
                 self._deny(path)
